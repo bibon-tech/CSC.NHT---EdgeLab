@@ -1,0 +1,55 @@
+# ==============================================================================
+# FILE: scripts/ecozone.service
+# MỤC ĐÍCH: File cấu hình dịch vụ chạy ngầm (systemd service) cho Raspberry Pi.
+#
+# - Khi bạn bật nguồn Raspberry Pi, bình thường bạn phải mở màn hình gõ lệnh
+#   `python app.py` thì EcoZone AI mới chạy.
+# - File này giống như "giấy ủy quyền" giao cho hệ điều hành Linux (systemd):
+#   "Hễ Raspberry Pi bật nguồn lên có mạng là TỰ ĐỘNG chạy EcoZone AI ngay,
+#    và nếu chương trình lỡ bị lỗi tắt ngang thì sau 5 giây TỰ BẬT LẠI luôn!"
+# ==============================================================================
+
+# [KHỐI 1: THÔNG TIN CHUNG & THỨ TỰ KHỞI ĐỘNG]
+# Chức năng: Đặt tên mô tả cho dịch vụ và dặn hệ điều hành chờ có mạng xong mới chạy.
+# Khi chạy: systemd hiển thị dòng mô tả này khi bạn gõ `systemctl status ecozone.service`.
+[Unit]
+Description=EcoZone AI Smart Energy Management Service
+# After=network.target: Chỉ khởi động EcoZone AI SAU KHI dịch vụ mạng đã sẵn sàng
+# (vì app.py cần mạng để mở web Dashboard và kết nối với camera ESP32).
+After=network.target
+
+# [KHỐI 2: CÁCH CHẠY CHƯƠNG TRÌNH & BIẾN MÔI TRƯỜNG]
+# Chức năng: Chỉ định chạy bằng tài khoản nào, ở thư mục nào, dùng lệnh nào,
+#            cách tự hồi phục khi lỗi và các công tắc cấu hình (Environment).
+# Khi chạy: Hệ điều hành chạy ngầm `app.py` bằng Python trong môi trường ảo `.venv`
+#           với phần cứng thật bật sẵn (không giả lập) và rơ-le kích mức thấp.
+[Service]
+# Type=simple: Kiểu dịch vụ đơn giản — lệnh ở ExecStart chính là chương trình chạy liên tục.
+Type=simple
+# User=csc_admin: Chạy bằng tài khoản người dùng `csc_admin` trên Raspberry Pi.
+User=csc_admin
+# WorkingDirectory: Chuyển vào đúng thư mục dự án trước khi chạy để tìm thấy file model/config.
+WorkingDirectory=/home/csc_admin/CSC_EdgeLab/smart_building
+# ExecStart: Đường dẫn đầy đủ tới Python trong môi trường ảo (.venv) để khởi chạy app.py.
+ExecStart=/home/csc_admin/CSC_EdgeLab/smart_building/.venv/bin/python app.py
+# Restart=always & RestartSec=5: Nếu app.py bị sập vì bất kỳ lý do gì, đợi 5 giây rồi tự bật lại.
+Restart=always
+RestartSec=5
+# PYTHONUNBUFFERED=1: Bắt Python in log ra ngay lập tức (không giữ lại trong bộ đệm) để dễ xem nhật ký.
+Environment=PYTHONUNBUFFERED=1
+# IS_SIMULATION=0: Tắt chế độ giả lập -> điều khiển đèn, quạt, cảm biến thật trên Raspberry Pi.
+Environment=IS_SIMULATION=0
+# RELAY_ACTIVE_LOW=1: Chọn cực tính rơ-le kích mức THẤP (0V = bật, 3.3V = tắt) cho bo mạch rơ-le thương mại.
+Environment=RELAY_ACTIVE_LOW=1
+# ZONE_HOLD_SECONDS=3.0: Giữ đèn sáng thêm 3 giây sau khi người rời khỏi khu vực (chống nhấp nháy đèn).
+Environment=ZONE_HOLD_SECONDS=3.0
+# SYNTHETIC_HARDWARE_LOCKOUT=1: Khóa an toàn — khi camera mất tín hiệu và chuyển sang hình giả lập,
+# không cho phép bật đèn/quạt thật lung tung.
+Environment=SYNTHETIC_HARDWARE_LOCKOUT=1
+
+# [KHỐI 3: ĐĂNG KÝ TỰ KHỞI ĐỘNG CÙNG MÁY]
+# Chức năng: Gắn dịch vụ này vào chế độ khởi động đa người dùng tiêu chuẩn của Linux.
+# Khi chạy: Sau lệnh `sudo systemctl enable ecozone.service`, mỗi lần cắm điện Raspberry Pi
+#           là hệ thống EcoZone AI sẽ tự động bật lên không cần đụng tay.
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,1541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>EcoZone AI — Camera Perspective Calibration</title>
+  <meta name="description" content="Interactive 4-point perspective calibration interface for EcoZone AI overhead camera.">
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <!-- Main Dashboard Stylesheet -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+
+  <style>
+    /* Dedicated Calibration Page Styles */
+    .calibrate-page {
+      max-width: 1360px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    .calibrate-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 1.2rem 2rem;
+      background: var(--bg-card, rgba(14, 20, 40, 0.68));
+      backdrop-filter: var(--blur, blur(14px));
+      -webkit-backdrop-filter: var(--blur, blur(14px));
+      border: 1px solid var(--border-glass, rgba(255,255,255,0.07));
+      border-radius: var(--radius-card, 18px);
+      box-shadow: var(--shadow-card, 0 8px 36px rgba(0,0,0,0.40));
+    }
+
+    .btn-nav-back {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.55rem 1.2rem;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border-glass, rgba(255,255,255,0.12));
+      border-radius: var(--radius-sm, 10px);
+      color: var(--text-main, #f1f5f9);
+      text-decoration: none;
+      font-size: 0.85rem;
+      font-weight: 600;
+      transition: var(--transition, 200ms ease-in-out);
+    }
+    .btn-nav-back:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.25);
+      transform: translateX(-2px);
+    }
+
+    .notification-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      padding: 1rem 1.5rem;
+      border-radius: var(--radius-card, 18px);
+      font-size: 0.95rem;
+      font-weight: 500;
+      animation: slideDown 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+      box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+    }
+    .notification-banner.success {
+      display: flex;
+      background: rgba(16, 185, 129, 0.15);
+      border: 1px solid rgba(16, 185, 129, 0.45);
+      color: #34d399;
+    }
+    .notification-banner.error {
+      display: flex;
+      background: rgba(239, 68, 68, 0.15);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #f87171;
+    }
+    .notification-close {
+      background: none;
+      border: none;
+      color: inherit;
+      font-size: 1.2rem;
+      cursor: pointer;
+      padding: 0 0.5rem;
+      opacity: 0.75;
+      transition: opacity 0.2s;
+    }
+    .notification-close:hover { opacity: 1; }
+
+    @keyframes slideDown {
+      from { opacity: 0; transform: translateY(-10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .calibrate-grid {
+      display: grid;
+      grid-template-columns: 1fr 380px;
+      gap: 1.5rem;
+      align-items: start;
+    }
+
+    @media (max-width: 1024px) {
+      .calibrate-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .workspace-section {
+      display: flex;
+      flex-direction: column;
+      gap: 1.2rem;
+    }
+
+    .instruction-card {
+      display: flex;
+      align-items: flex-start;
+      gap: 1rem;
+      padding: 1rem 1.4rem;
+      background: rgba(37, 99, 235, 0.08);
+      border: 1px solid rgba(37, 99, 235, 0.25);
+      border-radius: var(--radius-card, 18px);
+      font-size: 0.88rem;
+      line-height: 1.5;
+      color: #bfdbfe;
+    }
+    .instruction-icon { font-size: 1.5rem; flex-shrink: 0; }
+    .instruction-text strong { color: #ffffff; }
+
+    .canvas-card {
+      background: var(--bg-card, rgba(14, 20, 40, 0.68));
+      backdrop-filter: var(--blur, blur(14px));
+      -webkit-backdrop-filter: var(--blur, blur(14px));
+      border: 1px solid var(--border-glass, rgba(255,255,255,0.07));
+      border-radius: var(--radius-card, 18px);
+      padding: 1.4rem;
+      box-shadow: var(--shadow-card, 0 8px 36px rgba(0,0,0,0.40));
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .canvas-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+
+    .step-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.35rem 0.9rem;
+      border-radius: 20px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      transition: all 0.25s ease;
+    }
+    .step-badge.step-active {
+      background: rgba(124, 58, 237, 0.18);
+      border: 1px solid rgba(167, 139, 250, 0.5);
+      color: #c4b5fd;
+    }
+    .step-badge.step-complete {
+      background: rgba(16, 185, 129, 0.18);
+      border: 1px solid rgba(16, 185, 129, 0.5);
+      color: #34d399;
+    }
+
+    .canvas-meta-group {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+    .meta-pill {
+      font-family: var(--text-mono, monospace);
+      font-size: 0.75rem;
+      padding: 0.25rem 0.6rem;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 6px;
+      color: var(--text-muted, #8b9ab4);
+    }
+
+    .canvas-wrapper {
+      position: relative;
+      width: 100%;
+      background: #03030a;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      touch-action: none;
+      cursor: crosshair;
+    }
+
+    #calibrationCanvas {
+      display: block;
+      max-width: 100%;
+      max-height: 65vh;
+      width: auto;
+      height: auto;
+      margin: 0 auto;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      cursor: crosshair;
+    }
+
+    .canvas-overlay {
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(8, 8, 22, 0.88);
+      backdrop-filter: blur(8px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1rem;
+      z-index: 10;
+      transition: opacity 0.25s ease;
+    }
+    .canvas-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+      display: none;
+    }
+
+    .spinner {
+      width: 40px;
+      height: 40px;
+      border: 3px solid rgba(124, 58, 237, 0.2);
+      border-top-color: #a78bfa;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .overlay-msg {
+      font-size: 0.92rem;
+      color: var(--text-main, #f1f5f9);
+      font-weight: 500;
+    }
+
+    .canvas-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      padding-top: 0.5rem;
+    }
+
+    .btn-group {
+      display: flex;
+      gap: 0.6rem;
+      flex-wrap: wrap;
+    }
+
+    .btn-action {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.55rem 1rem;
+      font-size: 0.84rem;
+      font-weight: 600;
+      border-radius: var(--radius-sm, 10px);
+      cursor: pointer;
+      transition: var(--transition, 200ms ease-in-out);
+      border: 1px solid var(--border-glass, rgba(255,255,255,0.1));
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-main, #f1f5f9);
+      font-family: inherit;
+    }
+    .btn-action:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+    .btn-action:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .keyboard-hint {
+      font-size: 0.76rem;
+      color: var(--text-muted, #8b9ab4);
+    }
+    kbd {
+      background: rgba(255,255,255,0.1);
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 4px;
+      padding: 0.1rem 0.35rem;
+      font-family: var(--text-mono, monospace);
+      font-size: 0.72rem;
+    }
+
+    .sidebar-section {
+      display: flex;
+      flex-direction: column;
+      gap: 1.2rem;
+    }
+
+    .sidebar-card {
+      background: var(--bg-card, rgba(14, 20, 40, 0.68));
+      backdrop-filter: var(--blur, blur(14px));
+      -webkit-backdrop-filter: var(--blur, blur(14px));
+      border: 1px solid var(--border-glass, rgba(255,255,255,0.07));
+      border-radius: var(--radius-card, 18px);
+      padding: 1.4rem;
+      box-shadow: var(--shadow-card, 0 8px 36px rgba(0,0,0,0.40));
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .card-title {
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--text-main, #f1f5f9);
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .points-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+    }
+
+    .point-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.65rem 0.9rem;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      transition: all 0.2s ease;
+    }
+    .point-item.active {
+      background: rgba(124, 58, 237, 0.12);
+      border-color: rgba(167, 139, 250, 0.4);
+      transform: translateX(4px);
+    }
+    .point-item.completed {
+      background: rgba(16, 185, 129, 0.08);
+      border-color: rgba(16, 185, 129, 0.3);
+    }
+
+    .point-identity {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+    .point-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #4b5563;
+      transition: all 0.2s ease;
+    }
+    .point-item.completed .point-dot {
+      background: #10b981;
+      box-shadow: 0 0 8px #10b981;
+    }
+    .point-item.active .point-dot {
+      background: #a78bfa;
+      box-shadow: 0 0 8px #a78bfa;
+      animation: sse-pulse 1.2s infinite;
+    }
+
+    .point-name {
+      font-size: 0.84rem;
+      font-weight: 500;
+      color: var(--text-main, #f1f5f9);
+    }
+    .point-target {
+      font-size: 0.72rem;
+      color: var(--text-muted, #8b9ab4);
+      font-family: var(--text-mono, monospace);
+    }
+
+    .point-coord {
+      font-family: var(--text-mono, monospace);
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #60a5fa;
+      background: rgba(0, 0, 0, 0.25);
+      padding: 0.2rem 0.5rem;
+      border-radius: 6px;
+    }
+    .point-coord.pending {
+      color: var(--text-muted, #64748b);
+      font-weight: 400;
+      font-style: italic;
+    }
+
+    .mapping-reference-box {
+      background: rgba(0, 0, 0, 0.25);
+      border: 1px dashed rgba(255, 255, 255, 0.12);
+      border-radius: 10px;
+      padding: 0.85rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      font-size: 0.78rem;
+      color: var(--text-muted, #94a3b8);
+      line-height: 1.45;
+    }
+    .mapping-reference-title {
+      font-weight: 600;
+      color: var(--text-accent, #a78bfa);
+      font-size: 0.8rem;
+    }
+    .mapping-badge-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.4rem;
+      margin-top: 0.2rem;
+    }
+    .map-badge {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 0.25rem 0.45rem;
+      border-radius: 6px;
+      font-family: var(--text-mono, monospace);
+      font-size: 0.72rem;
+    }
+
+    .btn-save-primary {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 0.6rem;
+      width: 100%;
+      padding: 0.9rem 1.5rem;
+      background: var(--accent-gradient, linear-gradient(135deg, #7c3aed 0%, #2563eb 100%));
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: var(--radius-sm, 10px);
+      color: #ffffff;
+      font-size: 0.96rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      box-shadow: 0 4px 18px rgba(124, 58, 237, 0.35);
+      font-family: inherit;
+    }
+    .btn-save-primary:hover:not(:disabled) {
+      box-shadow: 0 6px 26px rgba(124, 58, 237, 0.55);
+      transform: translateY(-2px);
+    }
+    .btn-save-primary:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+      box-shadow: none;
+      transform: none;
+    }
+
+    /* HSV Calibrator Styles */
+    .hsv-calibrator-card {
+      background: var(--bg-card, rgba(14, 20, 40, 0.68));
+      backdrop-filter: var(--blur, blur(14px));
+      -webkit-backdrop-filter: var(--blur, blur(14px));
+      border: 1px solid var(--border-glass, rgba(255,255,255,0.07));
+      border-radius: var(--radius-card, 18px);
+      padding: 1.5rem;
+      box-shadow: var(--shadow-card, 0 8px 36px rgba(0,0,0,0.40));
+      display: flex;
+      flex-direction: column;
+      gap: 1.2rem;
+      margin-top: 1rem;
+    }
+    .hsv-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 1rem;
+      padding-bottom: 0.8rem;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    .hsv-actions-top {
+      display: flex;
+      gap: 0.6rem;
+      flex-wrap: wrap;
+    }
+    .btn-preset {
+      padding: 0.4rem 0.85rem;
+      font-size: 0.78rem;
+      font-weight: 600;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: var(--text-main, #f1f5f9);
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-preset:hover {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+    .hsv-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem;
+    }
+    @media (max-width: 900px) {
+      .hsv-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .hsv-feeds-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+    .feed-box {
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+      background: rgba(0,0,0,0.3);
+      padding: 0.8rem;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.06);
+    }
+    .feed-label {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text-muted, #94a3b8);
+    }
+    .live-stream-img {
+      width: 100%;
+      height: auto;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.1);
+      background: #000;
+    }
+    .hsv-controls-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 0.9rem;
+      background: rgba(0,0,0,0.25);
+      padding: 1.2rem;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.06);
+    }
+    .slider-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.3rem;
+    }
+    .slider-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      color: var(--text-main, #f1f5f9);
+    }
+    .slider-val {
+      font-family: var(--text-mono, monospace);
+      font-weight: 700;
+      color: #38bdf8;
+    }
+    .slider-hint {
+      font-size: 0.72rem;
+      color: #94a3b8;
+    }
+    .slider-group input[type=range] {
+      width: 100%;
+      accent-color: #8b5cf6;
+      cursor: pointer;
+    }
+    .toggle-group {
+      padding: 0.5rem 0;
+    }
+    .toggle-label {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.82rem;
+      cursor: pointer;
+      color: var(--text-main, #f1f5f9);
+    }
+    .hsv-footer-buttons {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      margin-top: 0.5rem;
+    }
+    .save-status-msg {
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="dashboard-container calibrate-page">
+
+    <!-- Top Navigation Header -->
+    <header class="calibrate-header">
+      <div class="logo-group">
+        <h1 class="logo-text"><span class="logo-gradient">EcoZone</span> AI</h1>
+        <span class="subtitle-badge">Camera Calibration (3×2 Model)</span>
+      </div>
+      <a href="/" class="btn-nav-back">
+        <span>←</span> Back to Dashboard
+      </a>
+    </header>
+
+    <!-- Global Notification Banner / Toast -->
+    <div id="notification-banner" class="notification-banner">
+      <span id="notification-text"></span>
+      <button class="notification-close" onclick="closeNotification()">×</button>
+    </div>
+
+    <!-- Main Content Grid -->
+    <div class="calibrate-grid">
+
+      <!-- Left Column: Workspace & Canvas -->
+      <section class="workspace-section">
+
+        <!-- Instruction Alert -->
+        <div class="instruction-card">
+          <div class="instruction-icon">🎯</div>
+          <div class="instruction-text">
+            <strong>Room Floor Perspective Setup (30×40cm Model)</strong><br>
+            Click exactly <strong>4 corner points</strong> in clockwise order on the camera snapshot:
+            <strong>1: Top-Left (TL)</strong> → <strong>2: Top-Right (TR)</strong> → <strong>3: Bottom-Right (BR)</strong> → <strong>4: Bottom-Left (BL)</strong>.
+          </div>
+        </div>
+
+        <!-- Canvas Container Card -->
+        <div class="canvas-card">
+          <div class="canvas-header">
+            <div id="step-badge" class="step-badge step-active">
+              <span id="step-dot" class="pulse-dot"></span>
+              <span id="step-text">Step 1/4: Click Top-Left (TL)</span>
+            </div>
+            <div class="canvas-meta-group">
+              <span id="resolution-pill" class="meta-pill">Res: 640×480</span>
+              <span id="time-pill" class="meta-pill">Snapshot: Ready</span>
+            </div>
+          </div>
+
+          <!-- Interactive HTML5 Canvas Workspace -->
+          <div class="canvas-wrapper" id="canvas-wrapper">
+            <canvas id="calibrationCanvas" width="640" height="480"></canvas>
+
+            <!-- Loading Spinner Overlay -->
+            <div id="canvas-loading" class="canvas-overlay">
+              <div class="spinner"></div>
+              <div class="overlay-msg" id="loading-msg">Fetching live snapshot from camera...</div>
+            </div>
+
+            <!-- Error State Overlay -->
+            <div id="canvas-error" class="canvas-overlay hidden">
+              <div style="font-size: 2rem;">⚠️</div>
+              <div class="overlay-msg" id="error-overlay-msg">Failed to load camera frame.</div>
+              <button class="btn-action" onclick="loadSnapshot()">🔄 Retry Snapshot</button>
+            </div>
+          </div>
+
+          <!-- Canvas Quick Toolbar -->
+          <div class="canvas-toolbar">
+            <div class="btn-group">
+              <button id="btn-refresh" class="btn-action" onclick="loadSnapshot()">
+                📷 Take New Snapshot
+              </button>
+              <button id="btn-undo" class="btn-action" onclick="undoPoint()" disabled>
+                ↩️ Undo Point
+              </button>
+              <button id="btn-reset" class="btn-action" onclick="resetPoints()">
+                🔄 Reset Points
+              </button>
+              <button id="btn-auto-order" class="btn-action" onclick="autoOrderCorners()" title="Tự động sắp xếp 4 góc theo đúng chuẩn chiều kim đồng hồ">
+                ✨ Auto-Align (TL→TR→BR→BL)
+              </button>
+            </div>
+            <span class="keyboard-hint">
+              Shortcuts: <kbd>R</kbd> Reset &nbsp; <kbd>U</kbd> Undo &nbsp; <kbd>S</kbd> Save
+            </span>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- Right Column: Step Checklist, Reference & Save Actions -->
+      <aside class="sidebar-section">
+
+        <!-- Calibration Checklist Card -->
+        <div class="sidebar-card">
+          <h2 class="card-title">
+            <span>📍</span> Selected Corner Points
+          </h2>
+
+          <div class="points-list">
+            <!-- Point 1: TL -->
+            <div id="item-0" class="point-item active">
+              <div class="point-identity">
+                <span class="point-dot"></span>
+                <div>
+                  <div class="point-name">1: Top-Left (TL)</div>
+                  <div class="point-target">Target: (0, 0)</div>
+                </div>
+              </div>
+              <span id="coord-0" class="point-coord pending">Pending</span>
+            </div>
+
+            <!-- Point 2: TR -->
+            <div id="item-1" class="point-item">
+              <div class="point-identity">
+                <span class="point-dot"></span>
+                <div>
+                  <div class="point-name">2: Top-Right (TR)</div>
+                  <div class="point-target">Target: (600, 0)</div>
+                </div>
+              </div>
+              <span id="coord-1" class="point-coord pending">Pending</span>
+            </div>
+
+            <!-- Point 3: BR -->
+            <div id="item-2" class="point-item">
+              <div class="point-identity">
+                <span class="point-dot"></span>
+                <div>
+                  <div class="point-name">3: Bottom-Right (BR)</div>
+                  <div class="point-target">Target: (600, 400)</div>
+                </div>
+              </div>
+              <span id="coord-2" class="point-coord pending">Pending</span>
+            </div>
+
+            <!-- Point 4: BL -->
+            <div id="item-3" class="point-item">
+              <div class="point-identity">
+                <span class="point-dot"></span>
+                <div>
+                  <div class="point-name">4: Bottom-Left (BL)</div>
+                  <div class="point-target">Target: (0, 400)</div>
+                </div>
+              </div>
+              <span id="coord-3" class="point-coord pending">Pending</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Destination Reference Guide -->
+        <div class="sidebar-card">
+          <h2 class="card-title">
+            <span>📐</span> Physical Layout Reference
+          </h2>
+
+          <div class="mapping-reference-box">
+            <div class="mapping-reference-title">30cm × 40cm Floor Model (3×2 Grid)</div>
+            <div>Warped Bird's-Eye Canvas is 600×400 px. Homography matrix maps your 4 corner picks to top-down grid coordinates:</div>
+            <div class="mapping-badge-row">
+              <div class="map-badge">TL: (0, 0) px</div>
+              <div class="map-badge">TR: (600, 0) px</div>
+              <div class="map-badge">BL: (0, 400) px</div>
+              <div class="map-badge">BR: (600, 400) px</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Action Card -->
+        <div class="sidebar-card">
+          <button id="btn-save" class="btn-save-primary" onclick="saveCalibration()" disabled>
+            💾 Save Calibration
+          </button>
+          <button id="btn-reset-matrix" class="btn-action" style="width:100%; justify-content:center;" onclick="resetServerCalibration()">
+            ♻️ Reset Server Matrix
+          </button>
+          <div style="font-size: 0.78rem; color: var(--text-muted, #8b9ab4); text-align: center; line-height: 1.4;">
+            Saves homography to <code>perspective_matrix.npy</code>.<br>
+            Applied live to the active vision pipeline immediately.
+          </div>
+        </div>
+
+      </aside>
+
+    </div><!-- /.calibrate-grid -->
+
+    <!-- Real-Time Color Detection Calibrator (HSV & Glare Recovery) -->
+    <section class="hsv-calibrator-card" id="hsv-calibrator-section">
+      <div class="hsv-header">
+        <div class="card-title">
+          <span>🎨 Real-Time HSV Color Filter Calibration</span>
+          <span class="subtitle-badge">Cardboard Rejection & Lighting Tuner</span>
+        </div>
+        <div class="hsv-actions-top">
+          <button type="button" class="btn-preset" onclick="applyColorPreset('lemon_yellow')">🟡 Vàng chanh/Neon (Khử carton)</button>
+          <button type="button" class="btn-preset" onclick="applyColorPreset('standard_yellow')">🟨 Vàng tiêu chuẩn</button>
+          <button type="button" class="btn-preset" onclick="applyColorPreset('green_sim')">🟢 Xanh lá (Mô phỏng)</button>
+        </div>
+      </div>
+
+      <div class="hsv-grid">
+        <!-- Live Video Feeds: Raw Feed & Debug Mask -->
+        <div class="hsv-feeds-panel">
+          <div class="feed-box">
+            <div class="feed-label">Camera Thật (Raw Feed)</div>
+            <img src="/raw_feed" class="live-stream-img" alt="Camera Feed">
+          </div>
+          <div class="feed-box">
+            <div class="feed-label">Mặt nạ nhị phân (HSV Binary Mask /debug_feed)</div>
+            <img src="/debug_feed" class="live-stream-img" id="debug-mask-img" alt="HSV Debug Mask">
+          </div>
+        </div>
+
+        <!-- Sliders & Controls -->
+        <div class="hsv-controls-panel">
+          <div class="slider-group">
+            <div class="slider-header">
+              <label for="slider-h-min">Hue Min (Màu Sắc Min: 0..179):</label>
+              <span id="val-h-min" class="slider-val">24</span>
+            </div>
+            <input type="range" id="slider-h-min" min="0" max="179" value="24" oninput="onColorSliderChange()">
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-header">
+              <label for="slider-h-max">Hue Max (Màu Sắc Max: 0..179):</label>
+              <span id="val-h-max" class="slider-val">35</span>
+            </div>
+            <input type="range" id="slider-h-max" min="0" max="179" value="35" oninput="onColorSliderChange()">
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-header">
+              <label for="slider-s-min">Saturation Min (Độ Bão Hòa Min: 0..255):</label>
+              <span id="val-s-min" class="slider-val">140</span>
+            </div>
+            <input type="range" id="slider-s-min" min="0" max="255" value="140" oninput="onColorSliderChange()">
+            <span class="slider-hint">Kéo cao (&gt;130) để loại bỏ hoàn toàn bìa carton xỉn màu</span>
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-header">
+              <label for="slider-s-max">Saturation Max (0..255):</label>
+              <span id="val-s-max" class="slider-val">255</span>
+            </div>
+            <input type="range" id="slider-s-max" min="0" max="255" value="255" oninput="onColorSliderChange()">
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-header">
+              <label for="slider-v-min">Value Min (Độ Sáng Min: 0..255):</label>
+              <span id="val-v-min" class="slider-val">120</span>
+            </div>
+            <input type="range" id="slider-v-min" min="0" max="255" value="120" oninput="onColorSliderChange()">
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-header">
+              <label for="slider-v-max">Value Max (0..255):</label>
+              <span id="val-v-max" class="slider-val">255</span>
+            </div>
+            <input type="range" id="slider-v-max" min="0" max="255" value="255" oninput="onColorSliderChange()">
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-header">
+              <label for="slider-min-area">Diện tích tối thiểu (Min Area: 50..3000 px²):</label>
+              <span id="val-min-area" class="slider-val">500</span>
+            </div>
+            <input type="range" id="slider-min-area" min="50" max="3000" step="50" value="500" oninput="onColorSliderChange()">
+          </div>
+
+          <div class="toggle-group">
+            <label class="toggle-label" for="chk-glare-recovery">
+              <input type="checkbox" id="chk-glare-recovery" checked onchange="onColorSliderChange()">
+              <span>Khử lóa phản quang LED (Geodesic Glare Recovery)</span>
+            </label>
+          </div>
+
+          <div class="hsv-footer-buttons">
+            <button type="button" class="btn-save-primary" onclick="saveColorConfig(true)">💾 Lưu Cấu Hình Màu Vào Pi</button>
+            <span id="hsv-save-status" class="save-status-msg"></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div><!-- /.dashboard-container -->
+
+  <script>
+    /**
+     * EcoZone AI — Interactive HTML5 Canvas Calibration Controller
+     */
+    (function () {
+      // --- Constants & Config ---
+      const POINT_DEFINITIONS = [
+        { label: 'TL', name: 'Top-Left', color: '#10b981', target: '(0, 0)' },
+        { label: 'TR', name: 'Top-Right', color: '#3b82f6', target: '(600, 0)' },
+        { label: 'BR', name: 'Bottom-Right', color: '#8b5cf6', target: '(600, 400)' },
+        { label: 'BL', name: 'Bottom-Left', color: '#f59e0b', target: '(0, 400)' }
+      ];
+
+      // --- DOM Elements ---
+      const canvas = document.getElementById('calibrationCanvas');
+      const ctx = canvas.getContext('2d');
+      const loadingOverlay = document.getElementById('canvas-loading');
+      const errorOverlay = document.getElementById('canvas-error');
+      const errorOverlayMsg = document.getElementById('error-overlay-msg');
+      const stepBadge = document.getElementById('step-badge');
+      const stepText = document.getElementById('step-text');
+      const resolutionPill = document.getElementById('resolution-pill');
+      const timePill = document.getElementById('time-pill');
+      const btnSave = document.getElementById('btn-save');
+      const btnUndo = document.getElementById('btn-undo');
+      const banner = document.getElementById('notification-banner');
+      const bannerText = document.getElementById('notification-text');
+
+      // --- Application State ---
+      let rawImage = null;
+      let points = []; // Array of { x, y, label, name, color }
+      let isSaving = false;
+
+      // --- Coordinate Extraction & Display Scaling ---
+      function getCanvasCoordinates(event) {
+        const rect = canvas.getBoundingClientRect();
+        let clientX = 0;
+        let clientY = 0;
+
+        if (event.touches && event.touches.length > 0) {
+          clientX = event.touches[0].clientX;
+          clientY = event.touches[0].clientY;
+        } else if (event.changedTouches && event.changedTouches.length > 0) {
+          clientX = event.changedTouches[0].clientX;
+          clientY = event.changedTouches[0].clientY;
+        } else {
+          clientX = event.clientX;
+          clientY = event.clientY;
+        }
+
+        // CSS offsets
+        const cssX = clientX - rect.left;
+        const cssY = clientY - rect.top;
+
+        // Scaling factors between CSS display size and internal canvas resolution
+        const scaleX = canvas.width / rect.width;
+        const scaleY = canvas.height / rect.height;
+
+        let x = Math.round(cssX * scaleX);
+        let y = Math.round(cssY * scaleY);
+
+        // Clamp to image dimensions
+        x = Math.max(0, Math.min(canvas.width - 1, x));
+        y = Math.max(0, Math.min(canvas.height - 1, y));
+
+        return { x, y };
+      }
+
+      // --- Canvas Drawing Engine ---
+      function renderCanvas() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // 1. Draw snapshot image background
+        if (rawImage && rawImage.complete && rawImage.naturalWidth > 0) {
+          ctx.drawImage(rawImage, 0, 0, canvas.width, canvas.height);
+        } else {
+          // Dark fallback placeholder
+          ctx.fillStyle = '#080816';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+
+        // 2. Draw connecting polygon / lines overlay
+        if (points.length >= 2) {
+          ctx.beginPath();
+          ctx.moveTo(points[0].x, points[0].y);
+          for (let i = 1; i < points.length; i++) {
+            ctx.lineTo(points[i].x, points[i].y);
+          }
+
+          if (points.length === 4) {
+            ctx.closePath();
+            // Semi-transparent polygon surface fill
+            ctx.fillStyle = 'rgba(16, 185, 129, 0.20)';
+            ctx.fill();
+            // Solid boundary line
+            ctx.strokeStyle = '#10b981';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([]);
+            ctx.stroke();
+          } else {
+            // Dashed line for in-progress polygon
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 2.5;
+            ctx.setLineDash([8, 5]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+        }
+
+        // 3. Draw Point Markers & Labeled Badges
+        points.forEach((pt, index) => {
+          const { x, y, color, label } = pt;
+
+          // Outer glowing halo
+          ctx.beginPath();
+          ctx.arc(x, y, 14, 0, Math.PI * 2);
+          ctx.fillStyle = color + '44';
+          ctx.fill();
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          // Inner solid circle
+          ctx.beginPath();
+          ctx.arc(x, y, 6, 0, Math.PI * 2);
+          ctx.fillStyle = color;
+          ctx.fill();
+
+          // White center dot
+          ctx.beginPath();
+          ctx.arc(x, y, 2, 0, Math.PI * 2);
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+
+          // Text Callout Pill Badge
+          const badgeText = `${index + 1}: ${label} (${x}, ${y})`;
+          ctx.font = '600 12px "JetBrains Mono", monospace';
+          const textMetrics = ctx.measureText(badgeText);
+          const badgeWidth = textMetrics.width + 16;
+          const badgeHeight = 22;
+
+          let badgeX = x + 12;
+          let badgeY = y - 12 - badgeHeight;
+
+          // Keep badge within canvas bounds
+          if (badgeX + badgeWidth > canvas.width - 6) {
+            badgeX = x - badgeWidth - 12;
+          }
+          if (badgeY < 6) {
+            badgeY = y + 16;
+          }
+
+          // Badge Background Box
+          ctx.fillStyle = 'rgba(8, 8, 22, 0.92)';
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.5;
+          roundRect(ctx, badgeX, badgeY, badgeWidth, badgeHeight, 6, true, true);
+
+          // Badge Text
+          ctx.fillStyle = '#f1f5f9';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(badgeText, badgeX + 8, badgeY + badgeHeight / 2);
+        });
+
+        // 4. Live Cursor Crosshair & Coordinates on Hover
+        if (hoverCoords && points.length < 4) {
+          const hx = hoverCoords.x;
+          const hy = hoverCoords.y;
+
+          // Crosshair dashed guide lines
+          ctx.beginPath();
+          ctx.setLineDash([4, 4]);
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+          ctx.lineWidth = 1;
+          ctx.moveTo(hx, 0);
+          ctx.lineTo(hx, canvas.height);
+          ctx.moveTo(0, hy);
+          ctx.lineTo(canvas.width, hy);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Center crosshair ring
+          ctx.beginPath();
+          ctx.arc(hx, hy, 7, 0, Math.PI * 2);
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
+          // Live coordinate pill
+          const coordText = `(${hx}, ${hy})`;
+          ctx.font = '600 11px "JetBrains Mono", monospace';
+          const tw = ctx.measureText(coordText).width + 12;
+          const px = (hx + tw + 10 > canvas.width) ? hx - tw - 10 : hx + 10;
+          const py = (hy - 24 < 0) ? hy + 24 : hy - 12;
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 1;
+          roundRect(ctx, px, py - 14, tw, 20, 4, true, true);
+          ctx.fillStyle = '#38bdf8';
+          ctx.fillText(coordText, px + 6, py);
+        }
+      }
+
+      // Helper to draw rounded rectangle on canvas
+      function roundRect(context, x, y, width, height, radius, fill, stroke) {
+        context.beginPath();
+        context.moveTo(x + radius, y);
+        context.lineTo(x + width - radius, y);
+        context.quadraticCurveTo(x + width, y, x + width, y + radius);
+        context.lineTo(x + width, y + height - radius);
+        context.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+        context.lineTo(x + radius, y + height);
+        context.quadraticCurveTo(x, y + height, x, y + height - radius);
+        context.lineTo(x, y + radius);
+        context.quadraticCurveTo(x, y, x + radius, y);
+        context.closePath();
+        if (fill) context.fill();
+        if (stroke) context.stroke();
+      }
+
+      // --- UI State Sync ---
+      function syncUI() {
+        const count = points.length;
+
+        // 1. Update Step Badge & Header Status
+        if (count < 4) {
+          const nextDef = POINT_DEFINITIONS[count];
+          stepBadge.className = 'step-badge step-active';
+          stepText.textContent = `Step ${count + 1}/4: Click ${nextDef.name} (${nextDef.label})`;
+        } else {
+          stepBadge.className = 'step-badge step-complete';
+          stepText.textContent = `✅ 4/4 Corners Selected! Ready to Save`;
+        }
+
+        // 2. Update Checklist Items & Coordinates
+        for (let i = 0; i < 4; i++) {
+          const itemEl = document.getElementById(`item-${i}`);
+          const coordEl = document.getElementById(`coord-${i}`);
+
+          if (i < count) {
+            itemEl.className = 'point-item completed';
+            coordEl.className = 'point-coord';
+            coordEl.textContent = `(${points[i].x}, ${points[i].y})`;
+          } else if (i === count) {
+            itemEl.className = 'point-item active';
+            coordEl.className = 'point-coord pending';
+            coordEl.textContent = 'Click to place';
+          } else {
+            itemEl.className = 'point-item';
+            coordEl.className = 'point-coord pending';
+            coordEl.textContent = 'Pending';
+          }
+        }
+
+        // 3. Update Buttons
+        btnSave.disabled = (count !== 4) || isSaving;
+        btnUndo.disabled = (count === 0);
+
+        // 4. Re-draw Canvas
+        renderCanvas();
+      }
+
+      // --- Pointer / Touch Event Handlers ---
+      function handleCanvasInteraction(e) {
+        e.preventDefault();
+        if (points.length >= 4) {
+          showNotification('All 4 corners are placed. Click "Save Calibration" or "Reset" to change.', 'error');
+          return;
+        }
+
+        const coords = getCanvasCoordinates(e);
+        const nextDef = POINT_DEFINITIONS[points.length];
+
+        points.push({
+          x: coords.x,
+          y: coords.y,
+          label: nextDef.label,
+          name: nextDef.name,
+          color: nextDef.color
+        });
+
+        syncUI();
+      }
+
+      // --- Snapshot Ingestion ---
+      function loadSnapshot() {
+        loadingOverlay.classList.remove('hidden');
+        errorOverlay.classList.add('hidden');
+        timePill.textContent = 'Fetching...';
+
+        const img = new Image();
+        // Cache-busting timestamp
+        img.src = '/calibrate/snapshot?t=' + Date.now();
+
+        img.onload = function () {
+          rawImage = img;
+          canvas.width = img.naturalWidth || 640;
+          canvas.height = img.naturalHeight || 480;
+          canvas.style.aspectRatio = `${canvas.width} / ${canvas.height}`;
+
+          resolutionPill.textContent = `Res: ${canvas.width}×${canvas.height}`;
+          timePill.textContent = `Snapshot: ${new Date().toLocaleTimeString()}`;
+
+          loadingOverlay.classList.add('hidden');
+          syncUI();
+        };
+
+        img.onerror = function () {
+          loadingOverlay.classList.add('hidden');
+          errorOverlay.classList.remove('hidden');
+          errorOverlayMsg.textContent = 'Could not retrieve frame from /calibrate/snapshot.';
+          timePill.textContent = 'Error';
+          showNotification('Failed to fetch snapshot from camera stream. Please ensure app.py is running.', 'error');
+        };
+      }
+
+      // --- Actions: Reset, Undo, Save ---
+      function resetPoints() {
+        points = [];
+        closeNotification();
+        syncUI();
+      }
+
+      function undoPoint() {
+        if (points.length > 0) {
+          points.pop();
+          closeNotification();
+          syncUI();
+        }
+      }
+
+      function autoOrderCorners() {
+        if (points.length !== 4) {
+          showNotification('Cần chọn đủ 4 góc trước khi tự động sắp xếp.', 'error');
+          return false;
+        }
+
+        const rawPts = points.map(p => ({ x: p.x, y: p.y }));
+        const cx = rawPts.reduce((acc, p) => acc + p.x, 0) / 4.0;
+        const cy = rawPts.reduce((acc, p) => acc + p.y, 0) / 4.0;
+
+        const topPts = rawPts.filter(p => p.y <= cy);
+        const botPts = rawPts.filter(p => p.y > cy);
+
+        let tl, tr, br, bl;
+        if (topPts.length === 2 && botPts.length === 2) {
+          topPts.sort((a, b) => a.x - b.x);
+          botPts.sort((a, b) => b.x - a.x);
+          tl = topPts[0];
+          tr = topPts[1];
+          br = botPts[0];
+          bl = botPts[1];
+        } else {
+          rawPts.sort((a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx));
+          let minIdx = 0;
+          let minSum = rawPts[0].x + rawPts[0].y;
+          for (let i = 1; i < 4; i++) {
+            const sum = rawPts[i].x + rawPts[i].y;
+            if (sum < minSum) {
+              minSum = sum;
+              minIdx = i;
+            }
+          }
+          tl = rawPts[minIdx];
+          tr = rawPts[(minIdx + 1) % 4];
+          br = rawPts[(minIdx + 2) % 4];
+          bl = rawPts[(minIdx + 3) % 4];
+        }
+
+        const sortedCoords = [tl, tr, br, bl];
+        points = sortedCoords.map((coord, idx) => {
+          const def = POINT_DEFINITIONS[idx];
+          return {
+            x: coord.x,
+            y: coord.y,
+            label: def.label,
+            name: def.name,
+            color: def.color
+          };
+        });
+
+        syncUI();
+        return true;
+      }
+
+      async function saveCalibration() {
+        if (points.length !== 4) {
+          showNotification('Please place all 4 corner points before saving.', 'error');
+          return;
+        }
+
+        // Check if points are counter-clockwise (signedArea <= 0 in screen coordinates)
+        let signedArea = 0;
+        for (let i = 0; i < points.length; i++) {
+          const j = (i + 1) % points.length;
+          signedArea += points[i].x * points[j].y;
+          signedArea -= points[j].x * points[i].y;
+        }
+
+        if (signedArea <= 0) {
+          autoOrderCorners();
+          showNotification('🔄 Đã tự động chuẩn hóa 4 góc theo chiều kim đồng hồ (TL → TR → BR → BL)!', 'success');
+        }
+
+        isSaving = true;
+        btnSave.disabled = true;
+        btnSave.innerHTML = '<span class="spinner" style="width:16px;height:16px;border-width:2px;display:inline-block;margin-right:8px;"></span> Saving...';
+
+        const payload = {
+          points: points.map(p => [p.x, p.y]),
+          img_width: canvas.width,
+          img_height: canvas.height
+        };
+
+        try {
+          const response = await fetch('/calibrate/save', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(payload)
+          });
+
+          const data = await response.json();
+
+          if (response.ok && data.status === 'ok') {
+            showNotification('✅ Calibration saved and applied live to vision pipeline!', 'success');
+          } else {
+            showNotification(`❌ Error saving calibration: ${data.message || 'Server error'}`, 'error');
+          }
+        } catch (err) {
+          console.error('Failed to POST /calibrate/save:', err);
+          showNotification('❌ Network error while saving calibration matrix.', 'error');
+        } finally {
+          isSaving = false;
+          btnSave.innerHTML = '💾 Save Calibration';
+          syncUI();
+        }
+      }
+
+      async function resetServerCalibration() {
+        try {
+          const response = await fetch('/calibrate/reset', { method: 'POST' });
+          const data = await response.json();
+          if (response.ok && data.status === 'ok') {
+            resetPoints();
+            showNotification('♻️ Server calibration matrix reset to identity.', 'success');
+          } else {
+            showNotification(`❌ Error resetting calibration: ${data.message || 'Server error'}`, 'error');
+          }
+        } catch (err) {
+          showNotification('❌ Network error while resetting calibration matrix.', 'error');
+        }
+      }
+
+      // --- Notifications ---
+      function showNotification(msg, type = 'success') {
+        bannerText.innerHTML = msg;
+        banner.className = `notification-banner ${type}`;
+        banner.style.display = 'flex';
+      }
+
+      function closeNotification() {
+        banner.className = 'notification-banner';
+        banner.style.display = 'none';
+      }
+
+      // --- Keyboard Navigation ---
+      function handleKeyDown(e) {
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+        const key = e.key.toLowerCase();
+        if (key === 'r') {
+          resetPoints();
+        } else if (key === 'u') {
+          undoPoint();
+        } else if (key === 's' && points.length === 4 && !isSaving) {
+          saveCalibration();
+        }
+      }
+
+      // --- Attach Global Event Listeners ---
+      let hoverCoords = null;
+      canvas.addEventListener('pointermove', function(e) {
+        if (points.length < 4) {
+          hoverCoords = getCanvasCoordinates(e);
+          renderCanvas();
+        }
+      });
+      canvas.addEventListener('pointerleave', function() {
+        hoverCoords = null;
+        renderCanvas();
+      });
+
+      canvas.addEventListener('pointerdown', handleCanvasInteraction);
+      window.addEventListener('keydown', handleKeyDown);
+
+      // Expose functions globally for HTML event handlers
+      window.loadSnapshot = loadSnapshot;
+      window.resetPoints = resetPoints;
+      window.undoPoint = undoPoint;
+      window.autoOrderCorners = autoOrderCorners;
+      window.saveCalibration = saveCalibration;
+      window.resetServerCalibration = resetServerCalibration;
+      window.closeNotification = closeNotification;
+
+      // Initial snapshot fetch on DOM load
+      document.addEventListener('DOMContentLoaded', loadSnapshot);
+    })();
+
+    // --- HSV Color Filter Controller ---
+    let colorDebounceTimer = null;
+
+    function fetchColorConfig() {
+      fetch('/api/color_config')
+        .then(function(res) { return res.json(); })
+        .then(function(data) {
+          if (data && data.status === 'ok' && data.config) {
+            const cfg = data.config;
+            const l = cfg.lower_hsv || [24, 130, 100];
+            const u = cfg.upper_hsv || [35, 255, 255];
+            document.getElementById('slider-h-min').value = l[0];
+            document.getElementById('slider-s-min').value = l[1];
+            document.getElementById('slider-v-min').value = l[2];
+            document.getElementById('slider-h-max').value = u[0];
+            document.getElementById('slider-s-max').value = u[1];
+            document.getElementById('slider-v-max').value = u[2];
+            document.getElementById('slider-min-area').value = cfg.min_contour_area || 500;
+            document.getElementById('chk-glare-recovery').checked = (cfg.enable_glare_recovery !== false);
+            updateColorReadouts();
+          }
+        })
+        .catch(function(err) { console.warn('Could not fetch color config:', err); });
+    }
+
+    function updateColorReadouts() {
+      document.getElementById('val-h-min').textContent = document.getElementById('slider-h-min').value;
+      document.getElementById('val-s-min').textContent = document.getElementById('slider-s-min').value;
+      document.getElementById('val-v-min').textContent = document.getElementById('slider-v-min').value;
+      document.getElementById('val-h-max').textContent = document.getElementById('slider-h-max').value;
+      document.getElementById('val-s-max').textContent = document.getElementById('slider-s-max').value;
+      document.getElementById('val-v-max').textContent = document.getElementById('slider-v-max').value;
+      document.getElementById('val-min-area').textContent = document.getElementById('slider-min-area').value;
+    }
+
+    function onColorSliderChange() {
+      updateColorReadouts();
+      clearTimeout(colorDebounceTimer);
+      colorDebounceTimer = setTimeout(function() {
+        saveColorConfig(false);
+      }, 150);
+    }
+
+    function applyColorPreset(type) {
+      if (type === 'lemon_yellow') {
+        // Neon / Bright Lemon Yellow: Strips out cardboard completely
+        document.getElementById('slider-h-min').value = 24;
+        document.getElementById('slider-h-max').value = 35;
+        document.getElementById('slider-s-min').value = 140;
+        document.getElementById('slider-s-max').value = 255;
+        document.getElementById('slider-v-min').value = 120;
+        document.getElementById('slider-v-max').value = 255;
+        document.getElementById('slider-min-area').value = 500;
+        document.getElementById('chk-glare-recovery').checked = true;
+      } else if (type === 'standard_yellow') {
+        document.getElementById('slider-h-min').value = 20;
+        document.getElementById('slider-h-max').value = 35;
+        document.getElementById('slider-s-min').value = 100;
+        document.getElementById('slider-s-max').value = 255;
+        document.getElementById('slider-v-min').value = 100;
+        document.getElementById('slider-v-max').value = 255;
+        document.getElementById('slider-min-area').value = 500;
+        document.getElementById('chk-glare-recovery').checked = true;
+      } else if (type === 'green_sim') {
+        document.getElementById('slider-h-min').value = 55;
+        document.getElementById('slider-h-max').value = 85;
+        document.getElementById('slider-s-min').value = 150;
+        document.getElementById('slider-s-max').value = 255;
+        document.getElementById('slider-v-min').value = 100;
+        document.getElementById('slider-v-max').value = 255;
+        document.getElementById('slider-min-area').value = 50;
+        document.getElementById('chk-glare-recovery').checked = false;
+      }
+      onColorSliderChange();
+    }
+
+    function saveColorConfig(isExplicit) {
+      const payload = {
+        lower_hsv: [
+          parseInt(document.getElementById('slider-h-min').value, 10),
+          parseInt(document.getElementById('slider-s-min').value, 10),
+          parseInt(document.getElementById('slider-v-min').value, 10),
+        ],
+        upper_hsv: [
+          parseInt(document.getElementById('slider-h-max').value, 10),
+          parseInt(document.getElementById('slider-s-max').value, 10),
+          parseInt(document.getElementById('slider-v-max').value, 10),
+        ],
+        min_contour_area: parseFloat(document.getElementById('slider-min-area').value),
+        enable_glare_recovery: document.getElementById('chk-glare-recovery').checked,
+      };
+
+      const statusEl = document.getElementById('hsv-save-status');
+      if (isExplicit) {
+        statusEl.textContent = 'Saving...';
+        statusEl.style.color = '#38bdf8';
+      }
+
+      fetch('/api/color_config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      .then(function(res) { return res.json(); })
+      .then(function(data) {
+        if (data && data.status === 'ok') {
+          if (isExplicit) {
+            statusEl.textContent = '✓ Đã lưu cấu hình màu!';
+            statusEl.style.color = '#10b981';
+            setTimeout(function() { statusEl.textContent = ''; }, 3000);
+          }
+        } else {
+          if (isExplicit) {
+            statusEl.textContent = '❌ Lỗi khi lưu: ' + (data.message || 'Error');
+            statusEl.style.color = '#ef4444';
+          }
+        }
+      })
+      .catch(function(err) {
+        if (isExplicit) {
+          statusEl.textContent = '❌ Lỗi kết nối';
+          statusEl.style.color = '#ef4444';
+        }
+      });
+    }
+
+    window.applyColorPreset = applyColorPreset;
+    window.onColorSliderChange = onColorSliderChange;
+    window.saveColorConfig = saveColorConfig;
+
+    document.addEventListener('DOMContentLoaded', fetchColorConfig);
+  </script>
+</body>
+</html>
